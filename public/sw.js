@@ -1,5 +1,5 @@
 // Offline support: the app itself is cached on install; map tiles are cached as you look at them.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const SHELL = 'shell-' + VERSION, TILES = 'tiles-v1';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'router.js', 'vendor/leaflet.js', 'vendor/leaflet.css',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-180.png'];

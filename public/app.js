@@ -422,7 +422,7 @@
     draw();
     if (firstDraw && !gps.follow && !currentRoute) {
       const b = L.latLngBounds([]);
-      net.ways.forEach(function (w) { if (w.kind !== 'area' && PR.dist(CENTER, w.coords[0]) < 8000) b.extend(w.coords); });
+      net.ways.forEach(function (w) { if (w.kind !== 'area' && PR.dist(CENTER, w.coords[0]) < 5500) b.extend(w.coords); });
       if (b.isValid()) map.fitBounds(b, { paddingTopLeft: [10, 170], paddingBottomRight: [10, 40], animate: false });
     }
     updateStatus();
