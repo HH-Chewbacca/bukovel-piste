@@ -232,10 +232,10 @@
   }
 
   /** Nearest piste / lift to a point, for "you are on ...". */
-  function locate(net, p, maxDist) {
+  function locate(net, p, maxDist, kind) {
     let best = null, bestD = maxDist || 60;
     for (const w of net.ways) {
-      if (w.kind === 'area') continue;
+      if (w.kind === 'area' || (kind && w.kind !== kind)) continue;
       for (let i = 1; i < w.coords.length; i++) {
         const a = w.coords[i - 1];
         if (Math.abs(a[0] - p[0]) > 0.02 || Math.abs(a[1] - p[1]) > 0.03) continue;

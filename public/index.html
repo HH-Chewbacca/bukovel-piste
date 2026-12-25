@@ -37,6 +37,10 @@
 <div id="status" class="pill" hidden></div>
 
 <div class="fabs">
+  <button id="trackBtn" class="fab" type="button" aria-label="Today's tracking and statistics">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 19h16M6 16l4-6 3 3 5-8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <i class="rec-dot" hidden></i>
+  </button>
   <button id="layerBtn" class="fab" type="button" aria-label="Change background map">
     <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
   </button>
@@ -62,6 +66,28 @@
     <input id="pickerInput" type="search" placeholder="Search lifts and pistes" autocomplete="off" autocapitalize="off" spellcheck="false">
   </div>
   <ul id="pickerList"></ul>
+</div>
+
+<div id="trackPanel" hidden role="dialog" aria-modal="true" aria-label="Route tracking">
+  <div class="picker-bar">
+    <button id="trackClose" class="icon-btn" type="button" aria-label="Back">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <h2>My day</h2>
+  </div>
+  <div class="track-body">
+    <label class="switch-row" for="trackToggle">
+      <span><b>Record my routes</b><small>Draws where you go and adds up the day. Only records while this app is open on screen.</small></span>
+      <input id="trackToggle" type="checkbox" role="switch">
+    </label>
+    <label class="day-row" for="daySelect">Day <select id="daySelect"></select></label>
+    <dl id="statGrid"></dl>
+    <p id="statNote" class="note"></p>
+    <div class="track-actions">
+      <button id="trackShow" class="solid-btn" type="button">Show on map</button>
+      <button id="trackDelete" class="text-btn danger" type="button">Delete this day</button>
+    </div>
+  </div>
 </div>
 
 <div id="toast" role="status" hidden></div>

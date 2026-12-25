@@ -67,10 +67,38 @@ body.has-sheet .fabs { bottom: calc(var(--sb) + 150px); }
 
 #toast { position: fixed; z-index: 3000; left: 50%; transform: translateX(-50%); top: calc(var(--st) + 204px); width: max-content; max-width: calc(100% - 32px);
   background: rgba(15, 42, 74, .95); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 15px; text-align: center; box-shadow: var(--shadow); }
-#toast button { color: var(--route); font-weight: 700; margin-left: 10px; text-decoration: underline; }
+#toast { pointer-events: none; }
+#toast button { pointer-events: auto; color: var(--route); font-weight: 700; margin-left: 10px; text-decoration: underline; }
 #credit { position: fixed; z-index: 500; left: calc(var(--sl) + 8px); bottom: calc(var(--sb) + 4px); margin: 0; max-width: calc(100% - 150px);
   font-size: 10px; line-height: 1.2; color: var(--ink-2); text-shadow: 0 0 3px #fff, 0 0 3px #fff; pointer-events: none; }
 body.has-sheet #credit, body.sheet-open .fabs { display: none; }
+
+.fab { position: relative; }
+.rec-dot { position: absolute; top: 8px; right: 8px; width: 12px; height: 12px; border-radius: 50%; background: #e0245e; border: 2px solid #fff; animation: pulse 1.6s ease-in-out infinite; }
+#trackPanel { position: fixed; inset: 0; z-index: 2000; background: var(--bg-2); display: flex; flex-direction: column; padding-top: var(--st); }
+#trackPanel .picker-bar { background: var(--bg); } #trackPanel h2 { margin: 0; font-size: 18px; }
+.track-body { overflow-y: auto; padding: 12px 12px calc(var(--sb) + 16px); display: grid; gap: 12px; align-content: start; max-width: 520px; width: 100%; margin: 0 auto; }
+.switch-row, .day-row, #statGrid { background: var(--bg); border-radius: 14px; box-shadow: 0 1px 4px rgba(15,42,74,.1); }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px; }
+.switch-row small, .note { display: block; color: var(--ink-2); font-size: 13px; margin-top: 2px; } .note { margin: 0 4px; }
+.switch-row input { appearance: none; -webkit-appearance: none; flex: none; width: 52px; height: 32px; border-radius: 16px; background: #c5cfdc; position: relative; transition: background .15s; margin: 0; }
+.switch-row input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .15s; }
+.switch-row input:checked { background: #e0245e; } .switch-row input:checked::after { transform: translateX(20px); }
+.day-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 14px; font-weight: 600; }
+.day-row select { font: inherit; color: inherit; min-height: 40px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg-2); padding: 0 8px; max-width: 70%; }
+#statGrid { margin: 0; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; }
+#statGrid div { padding: 12px 14px; border-bottom: 1px solid var(--line); } #statGrid div:nth-child(odd) { border-right: 1px solid var(--line); }
+#statGrid dt { font-size: 13px; color: var(--ink-2); } #statGrid dd { margin: 2px 0 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#statGrid dd small { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.track-actions { display: grid; gap: 4px; justify-items: center; }
+.solid-btn { width: 100%; min-height: 48px; border-radius: 12px; background: var(--ink); color: #fff; font-weight: 600; }
+.text-btn.danger, .pop .link { color: #c0183f; }
+.savedpin { width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #f08c00; border: 2.5px solid #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45); position: relative; }
+.savedpin::after { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: #fff; }
+.pop .pin-name { width: 100%; min-height: 40px; margin: 0 0 8px; padding: 0 10px; font: inherit; font-weight: 600; color: var(--ink); border: 1.5px solid var(--line); border-radius: 10px; }
+.pop .pin-name:focus { outline: none; border-color: var(--accent); }
+.pop .btns + .btns { margin-top: 8px; } .pop button.ghost { background: var(--bg-2); color: var(--ink); border: 1.5px solid var(--line); }
+.pop button.link { background: none; min-height: 36px; margin-top: 4px; width: 100%; }
 
 /* Leaflet bits */
 .no-touch, .no-touch canvas { pointer-events: none !important; }

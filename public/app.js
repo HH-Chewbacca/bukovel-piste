@@ -4,7 +4,7 @@
   const PR = window.PisteRouter;
   const $ = function (id) { return document.getElementById(id); };
 
-  const CENTER = [48.358, 24.415];
+  const CENTER = [48.362, 24.400];
   const BBOX = '48.30,24.30,48.42,24.50';
   const QUERY = '[out:json][timeout:60];(way["piste:type"~"^(downhill|connection)$"](' + BBOX + ');way["aerialway"](' + BBOX + '););out body geom;';
   const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
@@ -46,10 +46,10 @@
   }
   setBase(baseIndex);
 
-  ['areas', 'route', 'pistes', 'lifts', 'labels', 'me', 'pins'].forEach(function (name, i) {
+  ['areas', 'route', 'pistes', 'track', 'labels', 'savedpins', 'me', 'pins'].forEach(function (name, i) {
     map.createPane(name).style.zIndex = 410 + i * 10;
   });
-  ['areas', 'route', 'labels', 'me'].forEach(function (n) { map.getPane(n).classList.add('no-touch'); });
+  ['areas', 'route', 'track', 'labels', 'me'].forEach(function (n) { map.getPane(n).classList.add('no-touch'); });
   const hit = L.canvas({ pane: 'pistes', tolerance: 10 });
   const liftCanvas = hit; // one canvas for everything tappable: stacked canvases would block each other's taps
   const areaCanvas = L.canvas({ pane: 'areas' }), routeCanvas = L.canvas({ pane: 'route' });
@@ -112,19 +112,65 @@
 
   // ---------- popups: pick start / destination on the map ----------
   let popupPoint = null;
+  const NAV_BTNS = '<div class="btns"><button type="button" class="alt" data-act="from">From here</button><button type="button" data-act="to">To here</button></div>';
   function openPopup(latlng, w) {
-    popupPoint = { latlng: [latlng.lat, latlng.lng], name: w ? w.name : 'Point on map' };
-    const html = '<div class="pop">' + (w ? '<h3>' + esc(w.name) + '</h3><p>' + esc(wayDescription(w)) + '</p>' : '<h3>Point on map</h3><p>Route from or to this spot</p>') +
-      '<div class="btns"><button type="button" class="alt" data-act="from">From here</button><button type="button" data-act="to">To here</button></div></div>';
+    popupPoint = { latlng: [latlng.lat, latlng.lng], name: w ? w.name : 'Point on map', named: !!w };
+    const html = '<div class="pop">' + (w ? '<h3>' + esc(w.name) + '</h3><p>' + esc(wayDescription(w)) + '</p>' : '<h3>Point on map</h3><p>Route from or to this spot, or keep it as a pin</p>') +
+      NAV_BTNS + '<div class="btns"><button type="button" class="ghost" data-act="pin">Drop a pin here</button></div></div>';
     L.popup({ closeButton: false, autoPanPaddingTopLeft: [10, 170] }).setLatLng(latlng).setContent(html).openOn(map);
   }
-  map.on('click', function (ev) { if (net) openPopup(ev.latlng, null); });
+  map.on('click', function (ev) { openPopup(ev.latlng, null); });
+
+  // ---------- saved pins ----------
+  let pins = store.get('pins', []);
+  const savedPinLayer = L.layerGroup().addTo(map);
+  function savePins() { store.set('pins', pins); drawPins(); }
+  function drawPins() {
+    savedPinLayer.clearLayers();
+    pins.forEach(function (p) {
+      L.marker(p.latlng, { pane: 'savedpins', title: p.name, icon: L.divIcon({ className: '', html: '<div class="savedpin"></div>', iconSize: [26, 34], iconAnchor: [13, 33] }) })
+        .on('click', function () { openPinPopup(p); }).addTo(savedPinLayer);
+    });
+  }
+  function openPinPopup(p) {
+    popupPoint = { latlng: p.latlng, name: p.name, pinId: p.id };
+    const html = '<div class="pop"><input class="pin-name" type="text" maxlength="40" aria-label="Pin name" value="' + esc(p.name) + '">' +
+      NAV_BTNS + '<button type="button" class="link" data-act="del">Delete pin</button></div>';
+    L.popup({ closeButton: false, offset: [0, -24], autoPanPaddingTopLeft: [10, 170] }).setLatLng(p.latlng).setContent(html).openOn(map);
+  }
+  drawPins();
+
   map.on('popupopen', function (ev) {
-    ev.popup.getElement().querySelectorAll('.pop button').forEach(function (b) {
+    const el = ev.popup.getElement();
+    const nameInput = el.querySelector('.pin-name');
+    if (nameInput) nameInput.addEventListener('input', function () {
+      const pin = pins.find(function (x) { return x.id === popupPoint.pinId; });
+      if (!pin) return;
+      pin.name = nameInput.value.trim() || 'Pin';
+      popupPoint.name = pin.name;
+      store.set('pins', pins);
+      [from, to].forEach(function (e) { if (e && e.pinId === pin.id) e.name = pin.name; });
+      renderPlanner();
+    });
+    el.querySelectorAll('.pop button').forEach(function (b) {
       b.addEventListener('click', function () {
         if (!popupPoint) return;
-        const pt = { type: 'pt', latlng: popupPoint.latlng, name: popupPoint.name };
-        if (b.dataset.act === 'from') from = pt; else to = pt;
+        const act = b.dataset.act;
+        if (act === 'pin') {
+          let n = pins.length + 1;
+          while (pins.some(function (x) { return x.name === 'Pin ' + n; })) n++;
+          const pin = { id: Date.now(), name: popupPoint.named ? popupPoint.name : 'Pin ' + n, latlng: popupPoint.latlng };
+          pins.push(pin); savePins();
+          openPinPopup(pin);
+          return;
+        }
+        if (act === 'del') {
+          pins = pins.filter(function (x) { return x.id !== popupPoint.pinId; });
+          savePins(); map.closePopup();
+          return;
+        }
+        const pt = { type: 'pt', latlng: popupPoint.latlng, name: popupPoint.name, pinId: popupPoint.pinId };
+        if (act === 'from') from = pt; else to = pt;
         map.closePopup();
         planChanged(true);
       });
@@ -146,7 +192,8 @@
     [[from, 'a', 'A'], [to, 'b', 'B']].forEach(function (x) {
       if (x[0] && x[0].type === 'pt') L.marker(x[0].latlng, { pane: 'pins', interactive: false, icon: L.divIcon({ className: '', html: '<div class="endpin ' + x[1] + '">' + x[2] + '</div>', iconSize: [28, 28], iconAnchor: [14, 14] }) }).addTo(pinLayer);
     });
-    if (!to || !net) { clearRoute(); return; }
+    if (!to) { clearRoute(); return; }
+    if (!net) { clearRoute(); toast('Piste data has not loaded yet.'); return; }
     if ((from.type === 'gps' || to.type === 'gps') && !gps.pos) {
       clearRoute();
       startGps(false);
@@ -230,6 +277,11 @@
     }
     const places = net ? net.places : [];
     let shown = 0;
+    pins.forEach(function (p) {
+      if (q && p.name.toLowerCase().indexOf(q) < 0) return;
+      shown++;
+      html += '<li><button type="button" data-i="pin:' + p.id + '"><i class="sw" style="background:#f08c00;border-radius:50%"></i><span class="nm">' + esc(p.name) + '</span><span class="meta">pin</span></button></li>';
+    });
     places.forEach(function (p, i) {
       if (q && p.name.toLowerCase().indexOf(q) < 0 && p.label.toLowerCase().indexOf(q) < 0) return;
       shown++;
@@ -237,7 +289,7 @@
       const meta = p.kind === 'lift' ? 'lift · ' + fmtDist(p.length) : (DIFF_NAMES[p.diff] || 'piste').toLowerCase() + ' · ' + fmtDist(p.length);
       html += '<li><button type="button" data-i="' + i + '"><i class="sw ' + esc(cls) + '"></i><span class="nm">' + esc(p.name) + '</span><span class="meta">' + meta + '</span></button></li>';
     });
-    if (!shown && (q || !net)) html += '<li class="empty">' + (net ? 'No lift or piste matches “' + esc(q) + '”.' : 'Piste data has not loaded yet.') + '</li>';
+    if (!shown && (q || !net)) html += '<li class="empty">' + (net ? 'No lift, piste or pin matches “' + esc(q) + '”.' : 'Piste data has not loaded yet.') + '</li>';
     $('pickerList').innerHTML = html;
   }
   $('pickerInput').addEventListener('input', function () { renderPicker(this.value); });
@@ -249,7 +301,11 @@
     if (i === 'map') { toast('Tap the map, then choose “' + (which === 'from' ? 'From here' : 'To here') + '”.'); return; }
     let pt;
     if (i === 'gps') pt = { type: 'gps' };
-    else {
+    else if (i.indexOf('pin:') === 0) {
+      const pin = pins.find(function (x) { return String(x.id) === i.slice(4); });
+      if (!pin) return;
+      pt = { type: 'pt', latlng: pin.latlng, name: pin.name, pinId: pin.id };
+    } else {
       const p = net.places[+i];
       // a lift means its bottom station; a piste means its top as a destination, or wherever you join it as a start
       pt = { type: 'pt', latlng: p.start, name: (p.kind === 'lift' ? '' : which === 'to' ? 'Top of ' : '') + p.name };
@@ -298,6 +354,7 @@
     if (gps.follow) map.setView(ll, first ? Math.max(map.getZoom(), 15) : map.getZoom(), { animate: !first });
     updateGpsButton();
     updateStatus();
+    trackPoint(gps.pos, p.timestamp || Date.now());
     // re-plan as you move when the route starts or ends at "my location"
     if (to && (from.type === 'gps' || to.type === 'gps')) {
       const moved = gps.lastRouted ? PR.dist([gps.lastRouted.lat, gps.lastRouted.lng], ll) : Infinity;
@@ -323,7 +380,7 @@
     $('status').hidden = !bits.length;
   }
   $('gpsBtn').addEventListener('click', function () {
-    if (gps.on && gps.follow) { if (to && (from.type === 'gps' || to.type === 'gps')) { gps.follow = false; updateGpsButton(); } else stopGps(); }
+    if (gps.on && gps.follow) { if (track.on || (to && (from.type === 'gps' || to.type === 'gps'))) { gps.follow = false; updateGpsButton(); } else stopGps(); }
     else startGps(true);
   });
   map.on('dragstart', function () { if (gps.follow) { gps.follow = false; updateGpsButton(); } });
@@ -365,7 +422,7 @@
     draw();
     if (firstDraw && !gps.follow && !currentRoute) {
       const b = L.latLngBounds([]);
-      net.ways.forEach(function (w) { if (w.kind !== 'area') b.extend(w.coords); });
+      net.ways.forEach(function (w) { if (w.kind !== 'area' && PR.dist(CENTER, w.coords[0]) < 8000) b.extend(w.coords); });
       if (b.isValid()) map.fitBounds(b, { paddingTopLeft: [10, 170], paddingBottomRight: [10, 40], animate: false });
     }
     updateStatus();
@@ -403,8 +460,164 @@
     }
   }
 
+
+  // ---------- day tracking ----------
+  // One record per calendar day: points are [lat, lon, altitude or null, unix seconds, 1 if a new stretch starts here].
+  const track = { on: false, ready: false, day: null, pts: [], stats: null, last: null, refAlt: null, onLift: false, dirty: 0, viewDay: null, lines: [] };
+  const trackCanvas = L.canvas({ pane: 'track' });
+  const trackLayer = L.layerGroup().addTo(map);
+  const pad2 = function (n) { return String(n).padStart(2, '0'); };
+  function dayKey(t) { const d = new Date(t); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function emptyStats() { return { dist: 0, ski: 0, lift: 0, lifts: 0, up: 0, down: 0, maxAlt: null, minAlt: null, maxSpeed: 0, moving: 0, start: null, end: null }; }
+  function saveTrack() {
+    if (!track.day || !track.dirty) return;
+    track.dirty = 0;
+    idb('readwrite', function (s) { return s.put({ day: track.day, pts: track.pts, stats: track.stats }, 'track:' + track.day); }).catch(function () {});
+  }
+  async function loadDay(day) {
+    try { return (await idb('readonly', function (s) { return s.get('track:' + day); })) || null; } catch (e) { return null; }
+  }
+  async function listDays() {
+    let keys = [];
+    try { keys = await idb('readonly', function (s) { return s.getAllKeys(); }); } catch (e) { /* none */ }
+    const days = keys.filter(function (k) { return String(k).indexOf('track:') === 0; }).map(function (k) { return k.slice(6); });
+    const today = dayKey(Date.now());
+    if (days.indexOf(today) < 0) days.push(today);
+    return days.sort().reverse();
+  }
+  async function openDay(day) { // make `day` the one being recorded into
+    saveTrack();
+    track.ready = false;
+    const saved = await loadDay(day);
+    track.day = day; track.pts = saved ? saved.pts : []; track.stats = saved ? saved.stats : emptyStats();
+    track.last = null; track.refAlt = null; track.onLift = false; track.dirty = 0;
+    track.ready = true;
+    if (!track.viewDay || track.viewDay === day) { track.viewDay = day; drawTrack(track.pts); }
+  }
+  function drawTrack(pts) {
+    trackLayer.clearLayers(); track.lines = [];
+    pts.forEach(function (p) { extendTrackLine(p); });
+  }
+  function extendTrackLine(p) {
+    if (p[4] || !track.lines.length) {
+      track.lines.push(L.polyline([[p[0], p[1]]], { pane: 'track', renderer: trackCanvas, color: '#e0245e', weight: 3.5, opacity: 0.95, interactive: false }).addTo(trackLayer));
+    } else track.lines[track.lines.length - 1].addLatLng([p[0], p[1]]);
+  }
+  function trackPoint(pos, t) {
+    if (!track.on || !track.ready || pos.acc > 50) return;
+    if (dayKey(t) !== track.day) { openDay(dayKey(t)); return; }
+    const ll = [pos.lat, pos.lng], s = track.stats, last = track.last;
+    const alt = pos.alt === null || pos.alt === undefined ? null : pos.alt;
+    let newStretch = 0;
+    if (!last || t - last.t > 120000) newStretch = 1; // first fix, or the app was closed / in a pocket for a while
+    else {
+      const d = PR.dist(last.ll, ll), dt = Math.max((t - last.t) / 1000, 0.2);
+      if (d < 8) return;        // standing still or GPS jitter
+      if (d / dt > 45) return;  // impossible jump
+      // on a lift = beside a lift line and getting closer to its top station
+      const near = net ? PR.locate(net, ll, 40, 'lift') : null;
+      let onLift = false;
+      if (near) { const top = near.way.coords[near.way.coords.length - 1]; onLift = PR.dist(ll, top) < PR.dist(last.ll, top) - 3; }
+      s.dist += d;
+      if (onLift) { s.lift += d; if (!track.onLift) s.lifts++; } else s.ski += d;
+      track.onLift = onLift;
+      if (d / dt > 0.5) s.moving += dt;
+      const speed = pos.speed !== null && pos.speed !== undefined ? pos.speed : d / dt;
+      if (!onLift && speed < 45 && speed > s.maxSpeed) s.maxSpeed = speed;
+    }
+    if (alt !== null) {
+      if (s.maxAlt === null || alt > s.maxAlt) s.maxAlt = alt;
+      if (s.minAlt === null || alt < s.minAlt) s.minAlt = alt;
+      if (track.refAlt === null || newStretch) track.refAlt = alt;
+      else { // only count climbs and drops of 6 m or more, so GPS wobble does not add up
+        const da = alt - track.refAlt;
+        if (da >= 6) { s.up += da; track.refAlt = alt; } else if (da <= -6) { s.down -= da; track.refAlt = alt; }
+      }
+    }
+    if (!s.start) s.start = t;
+    s.end = t;
+    const p = [+ll[0].toFixed(6), +ll[1].toFixed(6), alt === null ? null : Math.round(alt), Math.round(t / 1000), newStretch];
+    track.pts.push(p);
+    track.last = { ll: ll, t: t };
+    if (track.viewDay === track.day) extendTrackLine(p);
+    if (++track.dirty >= 10) saveTrack();
+    if (!$('trackPanel').hidden && $('daySelect').value === track.day) renderStats(track.stats, track.pts.length);
+  }
+  async function setTracking(on) {
+    track.on = on; store.set('tracking', on);
+    $('trackToggle').checked = on;
+    $('trackBtn').querySelector('.rec-dot').hidden = !on;
+    if (on) { track.viewDay = dayKey(Date.now()); await openDay(track.viewDay); startGps(false); }
+    else { track.dirty = track.dirty || (track.pts.length ? 1 : 0); saveTrack(); }
+  }
+
+  const km = function (m) { return (m / 1000).toFixed(1) + ' <small>km</small>'; };
+  const metres = function (m) { return m === null ? '–' : Math.round(m).toLocaleString() + ' <small>m</small>'; };
+  function renderStats(s, count) {
+    s = s || emptyStats();
+    const h = Math.floor(s.moving / 3600), m = Math.round((s.moving % 3600) / 60);
+    const cells = [
+      ['Distance', km(s.dist)], ['Skied', km(s.ski)],
+      ['On lifts', km(s.lift)], ['Lifts ridden', String(s.lifts)],
+      ['Descent', metres(s.maxAlt === null ? null : s.down)], ['Climb', metres(s.maxAlt === null ? null : s.up)],
+      ['Highest point', metres(s.maxAlt)], ['Top speed', Math.round(s.maxSpeed * 3.6) + ' <small>km/h</small>'],
+      ['Time moving', (h ? h + ' <small>h</small> ' : '') + m + ' <small>min</small>'],
+      ['First to last', s.start ? new Date(s.start).toTimeString().slice(0, 5) + '–' + new Date(s.end).toTimeString().slice(0, 5) : '–']
+    ];
+    $('statGrid').innerHTML = cells.map(function (c) { return '<div><dt>' + c[0] + '</dt><dd>' + c[1] + '</dd></div>'; }).join('');
+    $('statNote').textContent = !count ? 'Nothing recorded for this day yet.'
+      : s.maxAlt === null ? 'This phone is not reporting altitude, so descent, climb and highest point are blank.'
+      : 'Descent and climb come from the phone\'s GPS altitude, so treat them as approximate.';
+  }
+  async function showDay(day) {
+    if (day === track.day && track.ready) { renderStats(track.stats, track.pts.length); return track.pts; }
+    const saved = await loadDay(day);
+    renderStats(saved && saved.stats, saved ? saved.pts.length : 0);
+    return saved ? saved.pts : [];
+  }
+  async function openTrackPanel() {
+    saveTrack();
+    const days = await listDays(), today = dayKey(Date.now());
+    const want = track.viewDay && days.indexOf(track.viewDay) >= 0 ? track.viewDay : today;
+    $('daySelect').innerHTML = days.map(function (d) {
+      const label = d === today ? 'Today' : new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+      return '<option value="' + d + '"' + (d === want ? ' selected' : '') + '>' + label + '</option>';
+    }).join('');
+    $('trackToggle').checked = track.on;
+    $('trackPanel').hidden = false;
+    showDay(want);
+  }
+  $('trackBtn').addEventListener('click', openTrackPanel);
+  $('trackClose').addEventListener('click', function () { $('trackPanel').hidden = true; });
+  $('trackToggle').addEventListener('change', async function () {
+    await setTracking(this.checked);
+    if (this.checked) { toast('Recording. Keep the app open on screen while you ski.'); openTrackPanel(); }
+  });
+  $('daySelect').addEventListener('change', function () { showDay(this.value); });
+  $('trackShow').addEventListener('click', async function () {
+    const day = $('daySelect').value, pts = await showDay(day);
+    track.viewDay = day;
+    drawTrack(pts);
+    $('trackPanel').hidden = true;
+    if (pts.length > 1) map.fitBounds(L.latLngBounds(pts.map(function (p) { return [p[0], p[1]]; })), { paddingTopLeft: [30, 180], paddingBottomRight: [30, 60], maxZoom: 16 });
+    else toast('Nothing recorded for that day yet.');
+  });
+  let deleteArmed = null;
+  $('trackDelete').addEventListener('click', async function () {
+    const day = $('daySelect').value;
+    if (deleteArmed !== day) { deleteArmed = day; this.textContent = 'Tap again to delete this day for good'; setTimeout(function () { deleteArmed = null; $('trackDelete').textContent = 'Delete this day'; }, 4000); return; }
+    deleteArmed = null; this.textContent = 'Delete this day';
+    try { await idb('readwrite', function (s) { return s.delete('track:' + day); }); } catch (e) { /* ignore */ }
+    if (day === track.day) { track.pts = []; track.stats = emptyStats(); track.last = null; track.refAlt = null; track.dirty = 0; }
+    if (track.viewDay === day) drawTrack([]);
+    openTrackPanel();
+  });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') saveTrack(); });
+  window.addEventListener('pagehide', saveTrack);
+
   renderPlanner();
   loadData();
+  if (store.get('tracking', false)) setTracking(true);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-  window.__app = { map: map, get net() { return net; }, get route() { return currentRoute; } }; // for debugging
+  window.__app = { map: map, get net() { return net; }, get route() { return currentRoute; }, track: track }; // for debugging
 })();
