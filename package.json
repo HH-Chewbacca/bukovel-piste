@@ -1,0 +1,12 @@
+{
+  "name": "bukovel-piste",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Unofficial Bukovel piste map with GPS and lift/piste route planning",
+  "scripts": {
+    "test": "node test/router.test.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": { "wrangler": "^4" }
+}

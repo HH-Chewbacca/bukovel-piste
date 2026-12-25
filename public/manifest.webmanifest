@@ -1,0 +1,13 @@
+{
+  "name": "Bukovel Piste Map",
+  "short_name": "Bukovel",
+  "description": "Unofficial Bukovel piste map with GPS and route planning",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f7fb",
+  "theme_color": "#0f2a4a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

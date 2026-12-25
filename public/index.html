@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Bukovel Piste Map</title>
+<meta name="description" content="Unofficial Bukovel piste map with live GPS and lift and piste route planning. Works offline once loaded.">
+<meta name="theme-color" content="#0f2a4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bukovel">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map" aria-label="Piste map"></div>
+
+<section id="planner" class="card" aria-label="Route planner">
+  <div class="rows">
+    <button class="field" id="fromBtn" type="button"><span class="pin a">A</span><span class="val" id="fromVal">My location</span></button>
+    <button class="field" id="toBtn" type="button"><span class="pin b">B</span><span class="val placeholder" id="toVal">Where to? Lift or piste</span></button>
+  </div>
+  <button id="swapBtn" class="icon-btn" type="button" aria-label="Swap start and destination">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 4v13m0 0-3.5-3.5M7 17l3.5-3.5M17 20V7m0 0-3.5 3.5M17 7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <div class="chips" role="radiogroup" aria-label="Hardest piste to use">
+    <span class="chips-label">Up to</span>
+    <button type="button" class="chip" data-rank="1" role="radio"><i class="sw easy"></i>Blue</button>
+    <button type="button" class="chip" data-rank="2" role="radio"><i class="sw intermediate"></i>Red</button>
+    <button type="button" class="chip" data-rank="4" role="radio"><i class="sw advanced"></i>Black</button>
+  </div>
+</section>
+
+<div id="status" class="pill" hidden></div>
+
+<div class="fabs">
+  <button id="layerBtn" class="fab" type="button" aria-label="Change background map">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>
+  </button>
+  <button id="gpsBtn" class="fab" type="button" aria-label="Show my location" aria-pressed="false">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+  </button>
+</div>
+
+<section id="sheet" class="card" hidden aria-live="polite">
+  <button id="sheetHead" class="sheet-head" type="button" aria-expanded="false">
+    <span id="sheetSummary"></span>
+    <svg class="chev" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+  <ol id="steps" hidden></ol>
+  <button id="clearBtn" class="text-btn" type="button">Clear route</button>
+</section>
+
+<div id="picker" hidden role="dialog" aria-modal="true" aria-label="Choose a place">
+  <div class="picker-bar">
+    <button id="pickerClose" class="icon-btn" type="button" aria-label="Back">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <input id="pickerInput" type="search" placeholder="Search lifts and pistes" autocomplete="off" autocapitalize="off" spellcheck="false">
+  </div>
+  <ul id="pickerList"></ul>
+</div>
+
+<div id="toast" role="status" hidden></div>
+<p id="credit">Unofficial. Data © OpenStreetMap contributors. Check piste and lift status on the mountain.</p>
+
+<script src="vendor/leaflet.js"></script>
+<script src="router.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
