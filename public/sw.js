@@ -1,5 +1,5 @@
 // Offline support: the app itself is cached on install; map tiles are cached as you look at them.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL = 'shell-' + VERSION, TILES = 'tiles-v1';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'router.js', 'vendor/leaflet.js', 'vendor/leaflet.css',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-180.png'];
@@ -26,12 +26,19 @@ async function tile(request) {
   if (res.ok || res.type === 'opaque') { cache.put(request, res.clone()); if (Math.random() < 0.02) trim(cache); }
   return res;
 }
-// app files: answer from cache straight away, refresh the cache in the background
+// app files: always try the network first so every file comes from the same release
+// (mixing an old page with a new script breaks the app); fall back to the saved copy when offline or slow
 async function shell(request) {
   const cache = await caches.open(SHELL);
-  const hit = await cache.match(request, { ignoreSearch: true });
-  const fresh = fetch(request).then(function (res) { if (res.ok) cache.put(request, res.clone()); return res; }).catch(function () { return hit; });
-  return hit || fresh;
+  try {
+    const res = await fetch(request, { cache: 'no-cache', signal: AbortSignal.timeout(4000) });
+    if (res.ok) cache.put(request, res.clone());
+    return res;
+  } catch (err) {
+    const hit = await cache.match(request, { ignoreSearch: true });
+    if (hit) return hit;
+    throw err;
+  }
 }
 
 self.addEventListener('fetch', function (e) {
