@@ -40,7 +40,7 @@
 
   function parseDuration(v) {
     if (!v) return 0;
-    const s = String(v).trim();
+    const s = String(v).trim().replace(',', '.'); // some lifts are tagged "5,5"
     if (/^\d+(\.\d+)?$/.test(s)) return parseFloat(s) * 60;
     const m = s.match(/^(\d+):(\d+)(?::(\d+))?$/);
     if (!m) return 0;

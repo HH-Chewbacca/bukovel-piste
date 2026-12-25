@@ -360,8 +360,14 @@
   function useData(osm) {
     const built = PR.buildNetwork(osm);
     if (!built.ways.length) throw new Error('No pistes in the data');
+    const firstDraw = !net;
     net = built;
     draw();
+    if (firstDraw && !gps.follow && !currentRoute) {
+      const b = L.latLngBounds([]);
+      net.ways.forEach(function (w) { if (w.kind !== 'area') b.extend(w.coords); });
+      if (b.isValid()) map.fitBounds(b, { paddingTopLeft: [10, 170], paddingBottomRight: [10, 40], animate: false });
+    }
     updateStatus();
     if (to) planChanged(false);
   }
