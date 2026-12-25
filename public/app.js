@@ -113,13 +113,16 @@
   // ---------- popups: pick start / destination on the map ----------
   let popupPoint = null;
   const NAV_BTNS = '<div class="btns"><button type="button" class="alt" data-act="from">From here</button><button type="button" data-act="to">To here</button></div>';
+  let lastCancel = 0;
   function openPopup(latlng, w) {
+    if (Date.now() - lastCancel < 500) return; // that tap was only dismissing an unsaved pin
     popupPoint = { latlng: [latlng.lat, latlng.lng], name: w ? w.name : 'Point on map', named: !!w };
-    const html = '<div class="pop">' + (w ? '<h3>' + esc(w.name) + '</h3><p>' + esc(wayDescription(w)) + '</p>' : '<h3>Point on map</h3><p>Route from or to this spot, or keep it as a pin</p>') +
-      NAV_BTNS + '<div class="btns"><button type="button" class="ghost" data-act="pin">Drop a pin here</button></div></div>';
+    const html = '<div class="pop">' + (w ? '<h3>' + esc(w.name) + '</h3><p>' + esc(wayDescription(w)) + '</p>' : '<h3>Point on map</h3><p>Route from or to this spot. Press and hold the map to drop a pin.</p>') +
+      NAV_BTNS + '</div>';
     L.popup({ closeButton: false, autoPanPaddingTopLeft: [10, 170] }).setLatLng(latlng).setContent(html).openOn(map);
   }
-  map.on('click', function (ev) { openPopup(ev.latlng, null); });
+  let lastHold = 0;
+  map.on('click', function (ev) { if (Date.now() - lastHold > 800) openPopup(ev.latlng, null); });
 
   // ---------- saved pins ----------
   let pins = store.get('pins', []);
@@ -140,10 +143,32 @@
   }
   drawPins();
 
+  // press and hold the map: a new pin appears with a name box; tapping anywhere else cancels it
+  let pendingPin = null, pendingMarker = null;
+  map.on('contextmenu', function (ev) {
+    if (ev.originalEvent) ev.originalEvent.preventDefault();
+    lastHold = Date.now();
+    map.closePopup();
+    let n = pins.length + 1;
+    while (pins.some(function (x) { return x.name === 'Pin ' + n; })) n++;
+    const ll = [ev.latlng.lat, ev.latlng.lng];
+    pendingPin = { id: Date.now(), name: 'Pin ' + n, latlng: ll };
+    pendingMarker = L.marker(ll, { pane: 'savedpins', interactive: false, opacity: 0.7, icon: L.divIcon({ className: '', html: '<div class="savedpin"></div>', iconSize: [26, 34], iconAnchor: [13, 33] }) }).addTo(map);
+    popupPoint = { latlng: ll, name: pendingPin.name };
+    const html = '<div class="pop"><h3>New pin</h3><input class="pin-name" type="text" maxlength="40" aria-label="Pin name" value="' + esc(pendingPin.name) + '">' +
+      '<div class="btns"><button type="button" class="alt" data-act="save">Save pin</button><button type="button" class="ghost" data-act="cancel">Cancel</button></div></div>';
+    L.popup({ closeButton: false, offset: [0, -24], autoPanPaddingTopLeft: [10, 170] }).setLatLng(ll).setContent(html).openOn(map);
+  });
+  map.on('popupclose', function () {
+    if (pendingMarker) { map.removeLayer(pendingMarker); pendingMarker = null; lastCancel = Date.now(); }
+    pendingPin = null;
+  });
+
   map.on('popupopen', function (ev) {
     const el = ev.popup.getElement();
     const nameInput = el.querySelector('.pin-name');
     if (nameInput) nameInput.addEventListener('input', function () {
+      if (pendingPin) { pendingPin.name = nameInput.value.trim() || 'Pin'; return; }
       const pin = pins.find(function (x) { return x.id === popupPoint.pinId; });
       if (!pin) return;
       pin.name = nameInput.value.trim() || 'Pin';
@@ -156,12 +181,11 @@
       b.addEventListener('click', function () {
         if (!popupPoint) return;
         const act = b.dataset.act;
-        if (act === 'pin') {
-          let n = pins.length + 1;
-          while (pins.some(function (x) { return x.name === 'Pin ' + n; })) n++;
-          const pin = { id: Date.now(), name: popupPoint.named ? popupPoint.name : 'Pin ' + n, latlng: popupPoint.latlng };
-          pins.push(pin); savePins();
-          openPinPopup(pin);
+        if (act === 'cancel') { map.closePopup(); return; }
+        if (act === 'save') {
+          const pin = pendingPin;
+          map.closePopup();
+          if (pin) { pins.push(pin); savePins(); toast('Pin saved: ' + pin.name); }
           return;
         }
         if (act === 'del') {
