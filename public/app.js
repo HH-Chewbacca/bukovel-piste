@@ -116,13 +116,13 @@
   let lastCancel = 0;
   function openPopup(latlng, w) {
     if (Date.now() - lastCancel < 500) return; // that tap was only dismissing an unsaved pin
-    popupPoint = { latlng: [latlng.lat, latlng.lng], name: w ? w.name : 'Point on map', named: !!w };
-    const html = '<div class="pop">' + (w ? '<h3>' + esc(w.name) + '</h3><p>' + esc(wayDescription(w)) + '</p>' : '<h3>Point on map</h3><p>Route from or to this spot. Press and hold the map to drop a pin.</p>') +
-      NAV_BTNS + '</div>';
+    popupPoint = { latlng: [latlng.lat, latlng.lng], name: w.name };
+    const html = '<div class="pop"><h3>' + esc(w.name) + '</h3><p>' + esc(wayDescription(w)) + '</p>' + NAV_BTNS +
+      '<div class="btns"><button type="button" class="ghost" data-act="cancel">Cancel</button></div></div>';
     L.popup({ closeButton: false, autoPanPaddingTopLeft: [10, 170] }).setLatLng(latlng).setContent(html).openOn(map);
   }
   let lastHold = 0;
-  map.on('click', function (ev) { if (Date.now() - lastHold > 800) openPopup(ev.latlng, null); });
+  // a plain tap on the map does nothing except close whatever is open; press and hold to act on a spot
 
   // ---------- saved pins ----------
   let pins = store.get('pins', []);
@@ -143,7 +143,7 @@
   }
   drawPins();
 
-  // press and hold the map: a new pin appears with a name box; tapping anywhere else cancels it
+  // press and hold the map: a marker and a dialog appear (route from / to, drop a pin, cancel); tapping anywhere else cancels
   let pendingPin = null, pendingMarker = null;
   map.on('contextmenu', function (ev) {
     if (ev.originalEvent) ev.originalEvent.preventDefault();
@@ -154,9 +154,9 @@
     const ll = [ev.latlng.lat, ev.latlng.lng];
     pendingPin = { id: Date.now(), name: 'Pin ' + n, latlng: ll };
     pendingMarker = L.marker(ll, { pane: 'savedpins', interactive: false, opacity: 0.7, icon: L.divIcon({ className: '', html: '<div class="savedpin"></div>', iconSize: [26, 34], iconAnchor: [13, 33] }) }).addTo(map);
-    popupPoint = { latlng: ll, name: pendingPin.name };
-    const html = '<div class="pop"><h3>New pin</h3><input class="pin-name" type="text" maxlength="40" aria-label="Pin name" value="' + esc(pendingPin.name) + '">' +
-      '<div class="btns"><button type="button" class="alt" data-act="save">Save pin</button><button type="button" class="ghost" data-act="cancel">Cancel</button></div></div>';
+    popupPoint = { latlng: ll, name: 'Point on map' };
+    const html = '<div class="pop"><h3>Point on map</h3><p>Route from or to this spot, or keep it as a pin</p>' + NAV_BTNS +
+      '<div class="btns"><button type="button" class="ghost" data-act="pin">Drop a pin</button><button type="button" class="ghost" data-act="cancel">Cancel</button></div></div>';
     L.popup({ closeButton: false, offset: [0, -24], autoPanPaddingTopLeft: [10, 170] }).setLatLng(ll).setContent(html).openOn(map);
   });
   map.on('popupclose', function () {
@@ -182,10 +182,10 @@
         if (!popupPoint) return;
         const act = b.dataset.act;
         if (act === 'cancel') { map.closePopup(); return; }
-        if (act === 'save') {
+        if (act === 'pin') {
           const pin = pendingPin;
           map.closePopup();
-          if (pin) { pins.push(pin); savePins(); toast('Pin saved: ' + pin.name); }
+          if (pin) { pins.push(pin); savePins(); openPinPopup(pin); }
           return;
         }
         if (act === 'del') {
@@ -322,7 +322,7 @@
     const b = ev.target.closest('button'); if (!b) return;
     const which = picking, i = b.dataset.i;
     closePicker();
-    if (i === 'map') { toast('Tap the map, then choose “' + (which === 'from' ? 'From here' : 'To here') + '”.'); return; }
+    if (i === 'map') { toast('Press and hold the map, then choose “' + (which === 'from' ? 'From here' : 'To here') + '”.'); return; }
     let pt;
     if (i === 'gps') pt = { type: 'gps' };
     else if (i.indexOf('pin:') === 0) {
