@@ -1,12 +1,13 @@
 // Offline support: the app itself is cached on install; map tiles are cached as you look at them.
-const VERSION = 'v11';
+const VERSION = 'v12';
 const SHELL = 'shell-' + VERSION, TILES = 'tiles-v1';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'router.js', 'vendor/leaflet.js', 'vendor/leaflet.css',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-180.png'];
 const TILE_LIMIT = 3000;
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(SHELL).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+  // cache: 'reload' so the saved copy is never a stale one from the browser's own HTTP cache
+  e.waitUntil(caches.open(SHELL).then(function (c) { return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
@@ -31,7 +32,8 @@ async function tile(request) {
 async function shell(request) {
   const cache = await caches.open(SHELL);
   try {
-    const res = await fetch(request, { cache: 'no-cache', signal: AbortSignal.timeout(4000) });
+    // fetch by URL: re-using a page-navigation request with options throws, which silently sent every page load to the saved copy
+    const res = await fetch(request.url, { cache: 'no-cache', signal: AbortSignal.timeout(4000) });
     if (res.ok) cache.put(request, res.clone());
     return res;
   } catch (err) {

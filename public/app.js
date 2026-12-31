@@ -1,6 +1,21 @@
 /* Bukovel piste map: map drawing, GPS and the route planner UI. Routing logic lives in router.js. */
 (function () {
   'use strict';
+  // The page and this script must come from the same release. If an old saved page loaded a newer script,
+  // drop the offline copy and reload once from the network instead of running half-broken.
+  const APP_VERSION = '12';
+  const pageVersion = (document.querySelector('meta[name="app-version"]') || {}).content;
+  if (pageVersion !== APP_VERSION) {
+    let tried = null;
+    try { tried = sessionStorage.getItem('healed'); sessionStorage.setItem('healed', '1'); } catch (e) { tried = '1'; }
+    if (!tried && 'serviceWorker' in navigator && window.caches) {
+      Promise.all([
+        navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }),
+        caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('shell-') === 0; }).map(function (k) { return caches.delete(k); })); })
+      ]).catch(function () {}).then(function () { location.reload(); });
+      return;
+    }
+  } else { try { sessionStorage.removeItem('healed'); } catch (e) { /* ignore */ } }
   const PR = window.PisteRouter;
   const $ = function (id) { return document.getElementById(id); };
 
