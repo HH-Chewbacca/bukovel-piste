@@ -76,10 +76,10 @@ body.has-sheet #credit, body.sheet-open .fabs { display: none; }
 
 .fab { position: relative; }
 .rec-dot { position: absolute; top: 8px; right: 8px; width: 12px; height: 12px; border-radius: 50%; background: #e0245e; border: 2px solid #fff; animation: pulse 1.6s ease-in-out infinite; }
-#trackPanel { position: fixed; inset: 0; z-index: 2000; background: var(--bg-2); display: flex; flex-direction: column; padding-top: var(--st); }
-#trackPanel .picker-bar { background: var(--bg); } #trackPanel h2 { margin: 0; font-size: 18px; }
+#trackPanel, .panel { position: fixed; inset: 0; z-index: 2000; background: var(--bg-2); display: flex; flex-direction: column; padding-top: var(--st); }
+#trackPanel .picker-bar, .panel .picker-bar { background: var(--bg); } #trackPanel h2, .panel h2 { margin: 0; font-size: 18px; }
 .track-body { overflow-y: auto; padding: 12px 12px calc(var(--sb) + 16px); display: grid; gap: 12px; align-content: start; max-width: 520px; width: 100%; margin: 0 auto; }
-.switch-row, .day-row, #statGrid { background: var(--bg); border-radius: 14px; box-shadow: 0 1px 4px rgba(15,42,74,.1); }
+.switch-row, .day-row, #statGrid, .stat-grid, .info-card, .wx-card { background: var(--bg); border-radius: 14px; box-shadow: 0 1px 4px rgba(15,42,74,.1); }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px; }
 .switch-row small, .note { display: block; color: var(--ink-2); font-size: 13px; margin-top: 2px; } .note { margin: 0 4px; }
 .switch-row input { appearance: none; -webkit-appearance: none; flex: none; width: 52px; height: 32px; border-radius: 16px; background: #c5cfdc; position: relative; transition: background .15s; margin: 0; }
@@ -87,10 +87,10 @@ body.has-sheet #credit, body.sheet-open .fabs { display: none; }
 .switch-row input:checked { background: #e0245e; } .switch-row input:checked::after { transform: translateX(20px); }
 .day-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 14px; font-weight: 600; }
 .day-row select { font: inherit; color: inherit; min-height: 40px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg-2); padding: 0 8px; max-width: 70%; }
-#statGrid { margin: 0; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; }
-#statGrid div { padding: 12px 14px; border-bottom: 1px solid var(--line); } #statGrid div:nth-child(odd) { border-right: 1px solid var(--line); }
-#statGrid dt { font-size: 13px; color: var(--ink-2); } #statGrid dd { margin: 2px 0 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
-#statGrid dd small { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+#statGrid, .stat-grid { margin: 0; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; }
+.stat-grid div { padding: 12px 14px; border-bottom: 1px solid var(--line); } .stat-grid div:nth-child(odd) { border-right: 1px solid var(--line); }
+.stat-grid dt { font-size: 13px; color: var(--ink-2); } .stat-grid dd { margin: 2px 0 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat-grid dd small { font-size: 14px; font-weight: 600; color: var(--ink-2); }
 .track-actions { display: grid; gap: 4px; justify-items: center; }
 .solid-btn { width: 100%; min-height: 48px; border-radius: 12px; background: var(--ink); color: #fff; font-weight: 600; }
 .text-btn.danger, .pop .link { color: #c0183f; }
@@ -100,6 +100,22 @@ body.has-sheet #credit, body.sheet-open .fabs { display: none; }
 .pop .pin-name:focus { outline: none; border-color: var(--accent); }
 .pop .btns + .btns { margin-top: 8px; } .pop button.ghost { background: var(--bg-2); color: var(--ink); border: 1.5px solid var(--line); }
 .pop button.link { background: none; min-height: 36px; margin-top: 4px; width: 100%; }
+
+.chip-btn { position: fixed; z-index: 1000; left: calc(var(--sl) + 10px); bottom: calc(var(--sb) + 34px); min-height: 40px; padding: 0 14px; border-radius: 20px;
+  background: var(--bg); box-shadow: var(--shadow); font-size: 15px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; transition: bottom .2s; }
+.chip-btn small { font-weight: 600; color: var(--ink-2); font-size: 13px; } .chip-btn.old { opacity: .6; }
+body.has-sheet .chip-btn { bottom: calc(var(--sb) + 150px); } body.sheet-open .chip-btn { display: none; }
+#credit { max-width: calc(100% - 90px); }
+#wxBody { display: grid; gap: 12px; }
+.wx-card { overflow: hidden; } .wx-card h3 { margin: 0; padding: 12px 14px 0; font-size: 15px; } .wx-card h3 small { font-weight: 400; color: var(--ink-2); }
+.wx-now { display: flex; align-items: center; gap: 12px; padding: 4px 14px 10px; }
+.wx-now .t { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; } .wx-now .ic { font-size: 34px; } .wx-now .d { color: var(--ink-2); font-size: 14px; } .wx-now .d b { display: block; color: var(--ink); font-size: 16px; }
+.wx-card .stat-grid { box-shadow: none; border-radius: 0; border-top: 1px solid var(--line); } .wx-card .stat-grid dd { font-size: 18px; }
+.hours { display: flex; overflow-x: auto; scroll-snap-type: x proximity; border-top: 1px solid var(--line); -webkit-overflow-scrolling: touch; }
+.hours div { flex: none; width: 62px; padding: 10px 0; text-align: center; scroll-snap-align: start; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.hours div + div { border-left: 1px solid var(--line); } .hours b { display: block; color: var(--ink); font-size: 16px; } .hours i { display: block; font-style: normal; font-size: 20px; margin: 2px 0; } .hours em { font-style: normal; color: var(--accent); font-weight: 600; }
+.info-card { padding: 12px 14px; font-size: 15px; } .info-card b { font-variant-numeric: tabular-nums; } .info-card small { display: block; color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+.key { display: inline-block; width: 22px; height: 0; border-top: 4px dashed #aab3c0; vertical-align: middle; margin-right: 6px; } .key.susp { border-top-color: #f59e0b; }
 
 /* Leaflet bits */
 .no-touch, .no-touch canvas { pointer-events: none !important; }

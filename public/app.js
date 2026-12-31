@@ -22,6 +22,9 @@
   const fmtTime = function (s) { const m = Math.max(1, Math.round(s / 60)); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' min'; };
 
   // ---------- state ----------
+  let resort = null;            // today's lift and piste status from the resort, when we have it
+  let wayState = new Map();     // way id -> 'open' | 'closed' | 'suspended'
+  let closedWays = new Set();   // way ids the route planner must avoid
   let net = null;
   let from = { type: 'gps' };
   let to = null;
@@ -57,12 +60,22 @@
   const pisteLabels = L.layerGroup(), liftLabels = L.layerGroup();
   const routeLayer = L.layerGroup().addTo(map), pinLayer = L.layerGroup().addTo(map);
 
-  function wayColor(w) { return w.kind === 'lift' ? LIFT_COLOR : w.kind === 'connection' ? LINK_COLOR : (COLORS[w.diff] || LINK_COLOR); }
+  const CLOSED_COLOR = '#aab3c0', SUSPENDED_COLOR = '#f59e0b';
+  function wayColor(w) {
+    const st = wayState.get(w.id);
+    if (st === 'closed') return CLOSED_COLOR;
+    if (st === 'suspended') return SUSPENDED_COLOR;
+    return baseColor(w);
+  }
+  function baseColor(w) { return w.kind === 'lift' ? LIFT_COLOR : w.kind === 'connection' ? LINK_COLOR : (COLORS[w.diff] || LINK_COLOR); }
   function wayDescription(w) {
     const bits = [];
     if (w.kind === 'lift') { bits.push((PR.LIFT_TYPES[w.liftType] || {}).label || 'Lift'); bits.push(fmtDist(w.length)); bits.push('about ' + fmtTime(w.rideTime) + ' ride'); }
     else if (w.kind === 'connection') { bits.push('Link track'); bits.push(fmtDist(w.length)); }
     else { bits.push((DIFF_NAMES[w.diff] || 'Ungraded') + ' piste'); bits.push(fmtDist(w.length)); }
+    const st = wayState.get(w.id);
+    if (st === 'closed') bits.push('CLOSED today');
+    else if (st === 'suspended') bits.push('SUSPENDED for now');
     return bits.join(' · ');
   }
 
@@ -77,13 +90,13 @@
       }
       let line;
       if (w.kind === 'lift') {
-        line = L.polyline(w.coords, { pane: 'pistes', renderer: liftCanvas, color: color, weight: 3, opacity: 0.95 });
+        line = L.polyline(w.coords, { pane: 'pistes', renderer: liftCanvas, color: color, weight: 3, opacity: 0.95, dashArray: wayState.get(w.id) && wayState.get(w.id) !== 'open' ? '6 7' : null });
         [w.coords[0], w.coords[w.coords.length - 1]].forEach(function (c, i) {
           L.circleMarker(c, { pane: 'pistes', renderer: liftCanvas, radius: i ? 4 : 5, color: color, weight: 2, fillColor: i ? color : '#fff', fillOpacity: 1, interactive: false }).addTo(wayLayer);
         });
       } else {
         L.polyline(w.coords, { pane: 'pistes', renderer: hit, color: '#fff', weight: 7, opacity: 0.85, interactive: false }).addTo(wayLayer);
-        line = L.polyline(w.coords, { pane: 'pistes', renderer: hit, color: color, weight: w.kind === 'connection' ? 3 : 4.5, dashArray: w.kind === 'connection' ? '2 7' : null });
+        line = L.polyline(w.coords, { pane: 'pistes', renderer: hit, color: color, weight: w.kind === 'connection' ? 3 : 4.5, dashArray: w.kind === 'connection' ? '2 7' : (wayState.get(w.id) && wayState.get(w.id) !== 'open') ? '7 8' : null });
       }
       line.on('click', function (ev) { L.DomEvent.stop(ev); openPopup(ev.latlng, w); });
       line.addTo(wayLayer);
@@ -230,11 +243,15 @@
   function computeRoute(fit) {
     const a = pointOf(from), b = pointOf(to);
     if (!a || !b || !net) return;
-    const r = PR.route(net, a, b, { maxRank: maxRank });
+    const r = PR.route(net, a, b, { maxRank: maxRank, closed: closedWays });
     gps.lastRouted = gps.pos; gps.lastRouteAt = Date.now();
     if (!r.ok) {
       clearRoute();
       const who = r.reason === 'start' ? (from.type === 'gps' ? 'You are' : 'The start is') : 'The destination is';
+      if (r.reason === 'none' && closedWays.size && PR.route(net, a, b, { maxRank: maxRank }).ok) {
+        toast('No open route: a lift or piste you would need is closed today.');
+        return;
+      }
       toast(r.reason === 'none'
         ? (maxRank < 4 ? 'No route without harder pistes. Try allowing ' + (maxRank < 2 ? 'red' : 'black') + '.' : 'No lift and piste route found between those points.')
         : who + ' more than ' + PR.SNAP_RADIUS + ' m from any mapped piste or lift.');
@@ -443,6 +460,7 @@
     if (!built.ways.length) throw new Error('No pistes in the data');
     const firstDraw = !net;
     net = built;
+    applyResortStatus();
     draw();
     if (firstDraw && !gps.follow && !currentRoute) {
       const b = L.latLngBounds([]);
@@ -639,9 +657,123 @@
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') saveTrack(); });
   window.addEventListener('pagehide', saveTrack);
 
+
+  // ---------- resort status: which lifts and pistes are open today ----------
+  const LOOKALIKE = { 'А': 'A', 'В': 'B', 'С': 'C', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'Т': 'T', 'Х': 'X' };
+  function normRef(v) { // "2С" typed with a Cyrillic letter must match "2C"
+    return String(v).toUpperCase().replace(/[АВСЕКМНОРТХ]/g, function (c) { return LOOKALIKE[c]; }).replace(/[^A-Z0-9]/g, '');
+  }
+  const STATUS_MAX_AGE = 18 * 3600 * 1000; // older than this and yesterday's closures are ignored
+  function applyResortStatus() {
+    wayState = new Map(); closedWays = new Set();
+    if (!net || !resort || Date.now() - resort.at > STATUS_MAX_AGE) return;
+    for (const w of net.ways) {
+      if (w.kind !== 'lift' && w.kind !== 'piste') continue;
+      const table = (w.kind === 'lift' ? resort.lifts : resort.pistes) || {};
+      const raw = w.tags['piste:ref'] || w.tags.ref || w.tags.name || '';
+      const states = raw.split(/[\/\s,;]+/).map(normRef).filter(Boolean).map(function (k) { return table[k]; }).filter(Boolean);
+      if (!states.length) continue; // not in the resort's list: leave as normal
+      const st = states.every(function (x) { return x === 'closed'; }) ? 'closed' : states.some(function (x) { return x === 'open'; }) ? 'open' : 'suspended';
+      wayState.set(w.id, st);
+      if (st !== 'open') closedWays.add(w.id);
+    }
+  }
+  function useResortStatus(data) {
+    if (!data || !data.at || (!data.lifts && !data.pistes)) return;
+    resort = data;
+    store.set('resort', data);
+    applyResortStatus();
+    if (net) { draw(); if (to) planChanged(false); }
+    renderResortStatus();
+  }
+  async function loadResortStatus() {
+    try {
+      const res = await fetch('/api/status', { cache: 'no-store' });
+      if (res.ok) useResortStatus(await res.json());
+    } catch (e) { /* offline: keep what we have */ }
+  }
+  function renderResortStatus() {
+    const el = $('resortStatus');
+    if (!resort || Date.now() - resort.at > STATUS_MAX_AGE) { el.hidden = true; return; }
+    const count = function (t) { const v = Object.values(t || {}); return [v.filter(function (x) { return x === 'open'; }).length, v.length]; };
+    const p = count(resort.pistes), l = count(resort.lifts);
+    el.innerHTML = '<b>' + p[0] + ' of ' + p[1] + '</b> pistes and <b>' + l[0] + ' of ' + l[1] + '</b> lifts open' +
+      '<small>From the resort at ' + new Date(resort.at).toTimeString().slice(0, 5) + '. <span class="key"></span>closed <span class="key susp"></span>suspended. Routes avoid both.</small>';
+    el.hidden = false;
+  }
+
+  // ---------- weather (Open-Meteo) ----------
+  const WX_URL = 'https://api.open-meteo.com/v1/forecast?latitude=48.3570,48.3712&longitude=24.4090,24.3794&elevation=900,1370' +
+    '&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,snowfall' +
+    '&hourly=temperature_2m,weather_code,snowfall,wind_speed_10m,visibility&forecast_hours=12&timezone=Europe%2FKyiv';
+  const WX_PLACES = [['Base', 'village, about 900 m'], ['Top', 'summit lifts, about 1,370 m']];
+  let wx = store.get('wx', null);
+  function wxLook(code) {
+    if (code === 0) return ['☀️', 'Clear'];
+    if (code <= 2) return ['⛅', code === 1 ? 'Mostly clear' : 'Partly cloudy'];
+    if (code === 3) return ['☁️', 'Overcast'];
+    if (code === 45 || code === 48) return ['🌫️', 'Fog'];
+    if (code >= 51 && code <= 57) return ['🌦️', 'Drizzle'];
+    if (code >= 61 && code <= 67) return ['🌧️', code >= 66 ? 'Freezing rain' : 'Rain'];
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return ['🌨️', code === 75 || code === 86 ? 'Heavy snow' : 'Snow'];
+    if (code >= 80 && code <= 82) return ['🌧️', 'Showers'];
+    if (code >= 95) return ['⛈️', 'Thunderstorm'];
+    return ['☁️', 'Cloudy'];
+  }
+  const deg = function (v) { return (v < 0 ? '−' : '') + Math.abs(Math.round(v)) + '°'; };
+  const compass = function (d) { return ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(d / 45) % 8]; };
+  function renderWeather() {
+    const chip = $('wxChip');
+    if (!wx || !wx.data || !wx.data.length) { chip.hidden = true; return; }
+    const age = Date.now() - wx.at, top = wx.data[wx.data.length - 1].current;
+    chip.innerHTML = '<span>' + wxLook(top.weather_code)[0] + '</span>' + deg(top.temperature_2m) + ' <small>' + Math.round(top.wind_speed_10m) + ' km/h</small>';
+    chip.classList.toggle('old', age > 2 * 3600 * 1000);
+    chip.hidden = false;
+    $('wxBody').innerHTML = wx.data.map(function (loc, i) {
+      const c = loc.current, look = wxLook(c.weather_code), h = loc.hourly || { time: [] };
+      const vis = h.visibility && h.visibility[0] != null ? (h.visibility[0] >= 10000 ? '10+ km' : h.visibility[0] >= 1000 ? (h.visibility[0] / 1000).toFixed(1) + ' km' : Math.round(h.visibility[0] / 10) * 10 + ' m') : '–';
+      const snowNext = (h.snowfall || []).reduce(function (a, b) { return a + (b || 0); }, 0);
+      const hours = h.time.map(function (t, k) {
+        return '<div>' + t.slice(11, 13) + ':00<i>' + wxLook(h.weather_code[k])[0] + '</i><b>' + deg(h.temperature_2m[k]) + '</b>' +
+          (h.snowfall[k] > 0 ? '<em>' + h.snowfall[k].toFixed(1) + ' cm</em>' : Math.round(h.wind_speed_10m[k]) + ' km/h') + '</div>';
+      }).join('');
+      return '<section class="wx-card"><h3>' + WX_PLACES[i][0] + ' <small>' + WX_PLACES[i][1] + '</small></h3>' +
+        '<div class="wx-now"><span class="ic">' + look[0] + '</span><span class="t">' + deg(c.temperature_2m) + '</span><span class="d"><b>' + look[1] + '</b>Feels like ' + deg(c.apparent_temperature) + '</span></div>' +
+        '<dl class="stat-grid"><div><dt>Wind</dt><dd>' + Math.round(c.wind_speed_10m) + ' <small>km/h ' + compass(c.wind_direction_10m) + '</small></dd></div>' +
+        '<div><dt>Gusts</dt><dd>' + Math.round(c.wind_gusts_10m) + ' <small>km/h</small></dd></div>' +
+        '<div><dt>Visibility</dt><dd>' + vis + '</dd></div>' +
+        '<div><dt>Snow, next 12 h</dt><dd>' + snowNext.toFixed(snowNext >= 10 ? 0 : 1) + ' <small>cm</small></dd></div></dl>' +
+        '<div class="hours">' + hours + '</div></section>';
+    }).join('');
+    $('wxNote').textContent = 'Updated ' + new Date(wx.at).toTimeString().slice(0, 5) + (age > 2 * 3600 * 1000 ? ' (out of date: no signal since then)' : '') + '. Forecast model data, not a reading from the mountain. Weather data by Open-Meteo.com.';
+  }
+  async function loadWeather(force) {
+    if (!force && wx && Date.now() - wx.at < 15 * 60 * 1000) return;
+    try {
+      const res = await fetch(WX_URL);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : [data];
+      if (!list[0] || !list[0].current) throw new Error('unexpected reply');
+      wx = { at: Date.now(), data: list };
+      store.set('wx', wx);
+    } catch (e) { if (force) toast('Could not update the weather. Check your connection.'); }
+    renderWeather();
+  }
+  $('wxChip').addEventListener('click', function () { renderWeather(); renderResortStatus(); $('wxPanel').hidden = false; });
+  $('wxClose').addEventListener('click', function () { $('wxPanel').hidden = true; });
+  $('wxRefresh').addEventListener('click', function () { loadWeather(true); loadResortStatus(); });
+  function refreshLive() { if (document.visibilityState === 'visible') { loadWeather(false); loadResortStatus(); } }
+  document.addEventListener('visibilitychange', refreshLive);
+  setInterval(refreshLive, 10 * 60 * 1000);
+
+  resort = store.get('resort', null);
+  renderWeather();
   renderPlanner();
   loadData();
+  loadWeather(false);
+  loadResortStatus();
   if (store.get('tracking', false)) setTracking(true);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
-  window.__app = { map: map, get net() { return net; }, get route() { return currentRoute; }, track: track }; // for debugging
+  window.__app = { map: map, get net() { return net; }, get route() { return currentRoute; }, track: track, setResort: useResortStatus }; // for debugging
 })();

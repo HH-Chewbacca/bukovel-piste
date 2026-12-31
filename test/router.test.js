@@ -58,4 +58,9 @@ assert.strictEqual(R.route(net, [48.5, 24.9], summit).reason, 'start');
 assert.strictEqual(R.locate(net, [48.3660, 24.4060]).way.label, '1A');
 assert.strictEqual(R.locate(net, [48.3900, 24.4060]), null);
 
+// Closures: with the black shut the blue is used; with the lift shut there is no way up
+r = R.route(net, summit, valley, { closed: new Set([3]) });
+assert.deepStrictEqual(r.steps.filter(s => s.kind === 'piste').map(s => s.name), ['1A']);
+assert.strictEqual(R.route(net, valley, summit, { closed: new Set([1]) }).ok, false);
+
 console.log('router tests passed');

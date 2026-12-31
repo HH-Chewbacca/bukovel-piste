@@ -275,6 +275,7 @@
    */
   function route(net, from, to, opts) {
     const maxRank = opts && opts.maxRank != null ? opts.maxRank : 4;
+    const closed = opts && opts.closed && opts.closed.size ? opts.closed : null; // Set of way ids shut today
     const starts = snap(net, from), ends = snap(net, to);
     if (!starts.length) return { ok: false, reason: 'start' };
     if (!ends.length) return { ok: false, reason: 'end' };
@@ -290,6 +291,7 @@
       if (endCost.has(u) && d + endCost.get(u) < goalCost) { goalCost = d + endCost.get(u); goal = u; }
       for (const e of net.adj.get(u) || []) {
         if (e.rank > maxRank) continue;
+        if (closed && e.way && closed.has(e.way.id)) continue;
         const nd = d + e.cost;
         if (nd < (best.has(e.to) ? best.get(e.to) : Infinity)) { best.set(e.to, nd); prev.set(e.to, { from: u, e: e }); heap.push(nd, e.to); }
       }
